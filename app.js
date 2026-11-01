@@ -82,6 +82,129 @@ async function loadData() {
   }
 }
 
+/* ---------- Ціна та знижки ---------- */
+
+// Знижки за тривалість оренди: від більшої кількості діб до меншої.
+const DISCOUNTS = [
+  { minDays: 7, percent: 25 },
+  { minDays: 3, percent: 15 },
+];
+
+// Кількість діб включно з першим і останнім днем.
+function rentalDays(startDate, endDate) {
+  const ms = new Date(endDate) - new Date(startDate);
+  return Math.round(ms / 86400000) + 1;
+}
+
+function discountPercent(days) {
+  const found = DISCOUNTS.find((item) => days >= item.minDays);
+  return found ? found.percent : 0;
+}
+
+function calcPrice(pricePerDay, days) {
+  return Math.round((pricePerDay * days * (100 - discountPercent(days))) / 100);
+}
+
+function formatMoney(amount) {
+  return String(amount).replace(/\B(?=(\d{3})+(?!\d))/g, " ") + " грн";
+}
+
+function dayWord(days) {
+  const lastTwo = days % 100;
+  const last = days % 10;
+  if (lastTwo >= 11 && lastTwo <= 14) {
+    return "діб";
+  }
+  if (last === 1) {
+    return "доба";
+  }
+  if (last >= 2 && last <= 4) {
+    return "доби";
+  }
+  return "діб";
+}
+
+// Розрахунок вартості для комп'ютера й періоду (або null, якщо ціни немає).
+function priceFor(computerId, startDate, endDate) {
+  const computer = allComputers.find((item) => item.id === computerId);
+  if (!computer || !(computer.pricePerDay > 0)) {
+    return null;
+  }
+  const days = rentalDays(startDate, endDate);
+  return {
+    days: days,
+    percent: discountPercent(days),
+    total: calcPrice(computer.pricePerDay, days),
+  };
+}
+
+function priceText(info) {
+  const discount = info.percent > 0 ? ` · знижка ${info.percent}%` : "";
+  return `${info.days} ${dayWord(info.days)}${discount} · разом ${formatMoney(info.total)}`;
+}
+
+// Сума збережена в бронюванні; для старих записів рахуємо за поточною ціною.
+function bookingTotal(booking) {
+  if (typeof booking.totalPrice === "number") {
+    return booking.totalPrice;
+  }
+  const info = priceFor(booking.computerId, booking.startDate, booking.endDate);
+  return info ? info.total : null;
+}
+
+/* ---------- Перевірка телефону ---------- */
+
+// Повертає опис проблеми або null, якщо номер правильний (+380 і 9 цифр).
+function phoneProblem(phone) {
+  if (phone === "") {
+    return "Введіть номер телефону.";
+  }
+  if (!/^\+?[0-9]*$/.test(phone)) {
+    return "номер може містити лише цифри після знака +.";
+  }
+  if (!"+380".startsWith(phone.slice(0, 4))) {
+    return "номер має починатися з +380.";
+  }
+  if (phone.length < 13) {
+    return `не вистачає цифр: ${13 - phone.length}. Формат: +380XXXXXXXXX.`;
+  }
+  if (phone.length > 13) {
+    return "забагато цифр. Після +380 має бути рівно 9 цифр.";
+  }
+  return null;
+}
+
+// Показує підказку під полем телефону одразу під час введення.
+function attachPhoneHint(inputId, hintId) {
+  const input = document.getElementById(inputId);
+  const hint = document.getElementById(hintId);
+  input.addEventListener("input", () => {
+    const value = input.value.trim();
+    if (value === "") {
+      hint.textContent = "Формат: +380XXXXXXXXX (код і 9 цифр).";
+      hint.className = "hint hint-idle";
+      input.removeAttribute("aria-invalid");
+      return;
+    }
+    const problem = phoneProblem(value);
+    if (problem) {
+      hint.textContent = "Номер невалідний: " + problem;
+      hint.className = "hint hint-error";
+      input.setAttribute("aria-invalid", "true");
+    } else {
+      hint.textContent = "Номер правильний.";
+      hint.className = "hint hint-ok";
+      input.removeAttribute("aria-invalid");
+    }
+  });
+  input.dispatchEvent(new Event("input"));
+}
+
+// Викликаємо після програмної зміни значення поля.
+function refreshPhoneHint(inputId) {
+  document.getElementById(inputId).dispatchEvent(new Event("input"));
+}
+
 /* ---------- Спільні допоміжні функції ---------- */
 
 // Кожна сторінка має власний елемент для повідомлень.
@@ -209,7 +332,7 @@ function renderComputers(computers) {
       allComputers.length === 0
         ? "Комп'ютерів ще немає. Додайте перший у формі ліворуч."
         : "Нічого не знайдено. Змініть пошук або фільтри.";
-    tbody.appendChild(emptyRow(6, text));
+    tbody.appendChild(emptyRow(7, text));
     return;
   }
 
@@ -220,6 +343,9 @@ function renderComputers(computers) {
     row.appendChild(textCell(computer.type, "nowrap"));
     row.appendChild(textCell(computer.cpu, "nowrap"));
     row.appendChild(textCell(`${computer.ram} ГБ`, "nowrap"));
+    row.appendChild(
+      textCell(computer.pricePerDay > 0 ? formatMoney(computer.pricePerDay) : "—", "nowrap")
+    );
 
     const statusCell = document.createElement("td");
     statusCell.appendChild(
@@ -249,6 +375,9 @@ function validateComputer(data) {
   if (!Number.isInteger(data.ram) || data.ram <= 0) {
     return "ОЗП має бути цілим додатним числом.";
   }
+  if (!Number.isInteger(data.pricePerDay) || data.pricePerDay <= 0) {
+    return "Ціна за добу має бути цілим додатним числом.";
+  }
   return null;
 }
 
@@ -260,6 +389,7 @@ async function saveComputer(event) {
     type: document.getElementById("type").value,
     cpu: document.getElementById("cpu").value.trim(),
     ram: Number(document.getElementById("ram").value),
+    pricePerDay: Number(document.getElementById("price").value),
   };
 
   const error = validateComputer(data);
@@ -293,6 +423,7 @@ function startEdit(computer) {
   document.getElementById("type").value = computer.type;
   document.getElementById("cpu").value = computer.cpu;
   document.getElementById("ram").value = computer.ram;
+  document.getElementById("price").value = computer.pricePerDay || "";
   document.getElementById("form-title").textContent = "Редагувати комп'ютер";
   document.getElementById("submit-button").textContent = "Зберегти зміни";
   document.getElementById("cancel-button").hidden = false;
@@ -395,6 +526,9 @@ function validateBooking(data) {
   if (hasOverlap(data)) {
     return "Комп'ютер уже заброньований або виданий на цей період.";
   }
+  if (priceFor(data.computerId, data.startDate, data.endDate) === null) {
+    return "Для цього комп'ютера не вказано ціну. Додайте її на сторінці «Комп'ютери».";
+  }
   return null;
 }
 
@@ -421,6 +555,14 @@ function updateAvailabilityHint() {
 
   hint.textContent = text;
   hint.className = "hint hint-" + kind;
+
+  const priceHint = document.getElementById("price-hint");
+  if (data.computerId !== "" && data.startDate !== "" && data.endDate >= data.startDate) {
+    const info = priceFor(data.computerId, data.startDate, data.endDate);
+    priceHint.textContent = info ? "Вартість: " + priceText(info) : "Ціну для цього комп'ютера не вказано.";
+  } else {
+    priceHint.textContent = "";
+  }
 }
 
 // Статус комп'ютера обчислюється за його бронюваннями.
@@ -447,13 +589,17 @@ async function saveBooking(event) {
     showBookingMessage(error);
     return;
   }
+  // Суму фіксуємо в момент бронювання, щоб зміна ціни не змінила старі записи.
+  const info = priceFor(data.computerId, data.startDate, data.endDate);
+  data.days = info.days;
+  data.totalPrice = info.total;
 
   try {
     await sendJson("/bookings", "POST", data);
     await syncComputerStatus(data.computerId);
     document.getElementById("booking-form").reset();
     document.getElementById("booking-end").min = todayString();
-    showBookingMessage("Бронювання створено.", false);
+    showBookingMessage("Бронювання створено. Сума: " + formatMoney(data.totalPrice) + ".", false);
     await loadData();
   } catch (error) {
     showBookingMessage("Не вдалося створити бронювання. Перевірте, чи запущено JSON Server.");
@@ -541,7 +687,7 @@ function renderBookings() {
       allBookings.length === 0
         ? "Бронювань ще немає. Створіть перше у формі ліворуч."
         : "Немає бронювань з таким статусом.";
-    tbody.appendChild(emptyRow(5, text));
+    tbody.appendChild(emptyRow(6, text));
     return;
   }
 
@@ -552,10 +698,12 @@ function renderBookings() {
     row.appendChild(textCell(clientName(booking.clientId)));
     row.appendChild(
       textCell(
-        `${formatDate(booking.startDate)} — ${formatDate(booking.endDate)}`,
-        "nowrap"
+        `${formatDate(booking.startDate)}\u00A0— ${formatDate(booking.endDate)}`,
+        "period"
       )
     );
+    const total = bookingTotal(booking);
+    row.appendChild(textCell(total === null ? "—" : formatMoney(total), "nowrap"));
 
     const statusCell = document.createElement("td");
     statusCell.appendChild(
@@ -609,8 +757,9 @@ function validateClient(data) {
   if (data.name === "") {
     return "Вкажіть ім'я клієнта.";
   }
-  if (!/^\+380\d{9}$/.test(data.phone)) {
-    return "Телефон має бути у форматі +380XXXXXXXXX.";
+  const phoneError = phoneProblem(data.phone);
+  if (phoneError) {
+    return "Номер невалідний: " + phoneError;
   }
   const duplicate = allClients.some(
     (c) => c.phone === data.phone && String(c.id) !== String(editingClientId)
@@ -654,6 +803,7 @@ function startClientEdit(client) {
   editingClientId = client.id;
   document.getElementById("client-name").value = client.name;
   document.getElementById("client-phone").value = client.phone;
+  refreshPhoneHint("client-phone");
   document.getElementById("client-form-title").textContent = "Редагувати клієнта";
   document.getElementById("client-submit").textContent = "Зберегти зміни";
   document.getElementById("client-cancel").hidden = false;
@@ -664,6 +814,7 @@ function startClientEdit(client) {
 function resetClientForm() {
   editingClientId = null;
   document.getElementById("client-form").reset();
+  refreshPhoneHint("client-phone");
   document.getElementById("client-form-title").textContent = "Додати клієнта";
   document.getElementById("client-submit").textContent = "Додати";
   document.getElementById("client-cancel").hidden = true;
@@ -807,8 +958,9 @@ async function loginClient(event) {
   // Телефону немає в базі: просимо ім'я й реєструємо нового клієнта.
   const data = { name: document.getElementById("login-name").value.trim(), phone: phone };
   if (nameField.hidden) {
-    if (!/^\+380\d{9}$/.test(phone)) {
-      catalogMessage("Телефон має бути у форматі +380XXXXXXXXX.");
+    const phoneError = phoneProblem(phone);
+    if (phoneError) {
+      catalogMessage("Номер невалідний: " + phoneError);
       return;
     }
     nameField.hidden = false;
@@ -842,6 +994,7 @@ function logoutClient() {
   rememberClient(null);
   document.getElementById("login-phone").value = "";
   document.getElementById("login-name").value = "";
+  refreshPhoneHint("login-phone");
   restoreLogin();
   renderCatalog();
   catalogMessage("");
@@ -929,7 +1082,16 @@ function renderCatalog() {
     specs.textContent = `${computer.type} · ${computer.cpu} · ${computer.ram} ГБ`;
     const pillWrap = document.createElement("div");
     pillWrap.appendChild(statusPill(kind, label));
-    card.append(title, specs, pillWrap);
+    const priceLine = document.createElement("p");
+    priceLine.className = "price";
+    if (!(computer.pricePerDay > 0)) {
+      priceLine.textContent = "Ціну не вказано";
+    } else if (datesOk) {
+      priceLine.textContent = priceText(priceFor(computer.id, dates.startDate, dates.endDate));
+    } else {
+      priceLine.textContent = `${formatMoney(computer.pricePerDay)} за добу`;
+    }
+    card.append(title, specs, pillWrap, priceLine);
 
     const periods = busyPeriods(computer.id);
     if (periods.length > 0) {
@@ -984,11 +1146,14 @@ async function bookAsClient(computer) {
     catalogMessage(error);
     return;
   }
+  const info = priceFor(data.computerId, data.startDate, data.endDate);
+  data.days = info.days;
+  data.totalPrice = info.total;
 
   try {
     await sendJson("/bookings", "POST", data);
     await syncComputerStatus(computer.id);
-    catalogMessage(`Готово: «${computer.name}» заброньовано на ${formatDate(data.startDate)} — ${formatDate(data.endDate)}.`, false);
+    catalogMessage(`Готово: «${computer.name}» заброньовано на ${formatDate(data.startDate)} — ${formatDate(data.endDate)}. Сума: ${formatMoney(data.totalPrice)}.`, false);
     await loadData();
   } catch (error) {
     catalogMessage("Не вдалося створити бронювання. Перевірте, чи запущено JSON Server.");
@@ -1003,13 +1168,15 @@ function renderMyBookings() {
     .sort((a, b) => b.startDate.localeCompare(a.startDate));
 
   if (mine.length === 0) {
-    tbody.appendChild(emptyRow(4, "У вас ще немає бронювань. Оберіть комп'ютер вище."));
+    tbody.appendChild(emptyRow(5, "У вас ще немає бронювань. Оберіть комп'ютер вище."));
     return;
   }
   for (const booking of mine) {
     const row = document.createElement("tr");
     row.appendChild(textCell(computerName(booking.computerId), "name"));
     row.appendChild(textCell(`${formatDate(booking.startDate)} — ${formatDate(booking.endDate)}`, "nowrap"));
+    const myTotal = bookingTotal(booking);
+    row.appendChild(textCell(myTotal === null ? "—" : formatMoney(myTotal), "nowrap"));
     const statusCell = document.createElement("td");
     statusCell.appendChild(statusPill(booking.status, BOOKING_STATUS_LABELS[booking.status] || booking.status));
     row.appendChild(statusCell);
@@ -1082,6 +1249,7 @@ if (hasBookingsPage) {
 if (hasClientsPage) {
   document.getElementById("client-form").addEventListener("submit", saveClient);
   document.getElementById("client-cancel").addEventListener("click", resetClientForm);
+  attachPhoneHint("client-phone", "client-phone-hint");
   document.getElementById("client-search").addEventListener("input", renderClients);
 
   for (const button of document.querySelectorAll(".stat")) {
@@ -1106,6 +1274,7 @@ if (hasCatalogPage) {
   document.getElementById("cat-type").addEventListener("change", renderCatalog);
   document.getElementById("cat-free").addEventListener("change", renderCatalog);
   document.getElementById("login-form").addEventListener("submit", loginClient);
+  attachPhoneHint("login-phone", "login-phone-hint");
   document.getElementById("logout-button").addEventListener("click", logoutClient);
 }
 

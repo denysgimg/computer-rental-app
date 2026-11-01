@@ -282,6 +282,20 @@
       font-weight: 400;
     }
 
+    .hint-price {
+      color: var(--ink);
+    }
+
+    input[aria-invalid="true"] {
+      border-color: var(--danger);
+      box-shadow: inset 0 0 0 1px var(--danger);
+    }
+
+    .card .price {
+      margin: 0;
+      font-weight: 600;
+    }
+
     .hint-ok {
       color: #14683f;
     }
@@ -356,8 +370,16 @@
     }
 
     .actions {
-      white-space: nowrap;
+      min-width: 160px;
       text-align: right;
+    }
+
+    .actions .row-btn {
+      margin-bottom: 4px;
+    }
+
+    td.period {
+      min-width: 112px;
     }
 
     .row-btn {
@@ -690,6 +712,7 @@
           <div class="field">
             <label for="client-phone">Телефон</label>
             <input type="tel" id="client-phone" placeholder="+380501234567">
+            <p id="client-phone-hint" class="hint hint-idle" aria-live="polite"></p>
           </div>
           <div class="form-actions">
             <button type="submit" id="client-submit" class="btn">Додати</button>
