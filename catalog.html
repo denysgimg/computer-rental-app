@@ -75,9 +75,12 @@
       display: flex;
       gap: 4px;
       margin-top: 22px;
+      overflow-x: auto;
     }
 
     .tabs a {
+      flex: none;
+      white-space: nowrap;
       padding: 10px 22px;
       color: #b9cfcf;
       text-decoration: none;
@@ -604,6 +607,28 @@
 
     /* ---------- Адаптивність ---------- */
 
+    @media (max-width: 1200px) {
+      .workspace {
+        grid-template-columns: 250px minmax(0, 1fr);
+        gap: 18px;
+      }
+
+      th,
+      td {
+        padding-left: 8px;
+        padding-right: 8px;
+      }
+
+      .row-btn {
+        margin-left: 4px;
+        padding: 4px 9px;
+      }
+
+      .actions {
+        min-width: 140px;
+      }
+    }
+
     @media (max-width: 920px) {
       .workspace {
         grid-template-columns: minmax(0, 1fr);
@@ -635,6 +660,10 @@
 
       .brand h1 {
         font-size: 22px;
+      }
+
+      .tabs a {
+        padding: 10px 14px;
       }
 
       .stat-num {
