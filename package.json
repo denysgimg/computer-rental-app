@@ -1,10 +1,12 @@
 {
   "name": "computer-rental-app",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Вебзастосунок обліку прокату комп'ютерів",
-  "main": "app.js",
   "scripts": {
-    "start": "json-server --watch db.json --port 5000"
+    "start": "json-server --watch db.json --port 5000",
+    "start:prod": "json-server db.json --host 0.0.0.0 --port ${PORT:-5000}",
+    "reset": "node -e \"require('fs').copyFileSync('db.seed.json','db.json'); console.log('db.json відновлено з db.seed.json')\"",
+    "test": "node tests/unit.test.js"
   },
   "keywords": [],
   "author": "Попадюк Денис",

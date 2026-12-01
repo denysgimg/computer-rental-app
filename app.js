@@ -1,4 +1,13 @@
-const SERVER_URL = "http://localhost:5000";
+// Локально працюємо з JSON Server на порту 5000.
+// Після публікації API (наприклад, на Render) впишіть його адресу в PRODUCTION_API_URL.
+const LOCAL_API_URL = "http://localhost:5000";
+const PRODUCTION_API_URL = "https://ВАША-АДРЕСА-API.onrender.com";
+const isLocalHost = ["localhost", "127.0.0.1", ""].includes(window.location.hostname);
+const SERVER_URL = isLocalHost ? LOCAL_API_URL : PRODUCTION_API_URL;
+
+// Репозиторій — єдиний шар доступу до даних (repository.js), розрахунок знижок — Strategy (pricing.js).
+const repo = Rental.createRentalRepository(SERVER_URL);
+const priceCalculator = new Pricing.PriceCalculator();
 
 const STATUS_LABELS = {
   available: "Вільний",
@@ -29,33 +38,24 @@ const hasCatalogPage = document.getElementById("catalog") !== null;
 
 /* ---------- Робота з сервером ---------- */
 
-async function fetchJson(path) {
-  const response = await fetch(`${SERVER_URL}${path}`);
-  if (!response.ok) {
-    throw new Error("Помилка сервера: " + response.status);
-  }
-  return response.json();
-}
-
-async function sendJson(path, method, body) {
-  const response = await fetch(`${SERVER_URL}${path}`, {
-    method: method,
-    headers: { "Content-Type": "application/json" },
-    body: body ? JSON.stringify(body) : undefined,
-  });
-  if (!response.ok) {
-    throw new Error("Помилка сервера: " + response.status);
-  }
-  return response;
-}
+const LOADING_TEXT = "Завантаження даних…";
+let dataLoaded = false;
 
 async function loadData() {
+  const messageBox = document.getElementById(pageMessageId());
+  if (!dataLoaded) {
+    showMessage(LOADING_TEXT, false, pageMessageId());
+  }
   try {
     const [computers, clients, bookings] = await Promise.all([
-      fetchJson("/computers"),
-      fetchJson("/clients"),
-      fetchJson("/bookings"),
+      repo.getComputers(),
+      repo.getClients(),
+      repo.getBookings(),
     ]);
+    dataLoaded = true;
+    if (messageBox.textContent === LOADING_TEXT) {
+      showMessage("", false, pageMessageId());
+    }
     allComputers = computers;
     allClients = clients;
     allBookings = bookings;
@@ -75,7 +75,7 @@ async function loadData() {
     }
   } catch (error) {
     showMessage(
-      "Не вдалося завантажити дані. Запустіть JSON Server командою npm start і оновіть сторінку.",
+      "Не вдалося завантажити дані. Запустіть JSON Server командою npm start і натисніть «Оновити».",
       true,
       pageMessageId()
     );
@@ -84,25 +84,19 @@ async function loadData() {
 
 /* ---------- Ціна та знижки ---------- */
 
-// Знижки за тривалість оренди: від більшої кількості діб до меншої.
-const DISCOUNTS = [
-  { minDays: 7, percent: 25 },
-  { minDays: 3, percent: 15 },
-];
-
 // Кількість діб включно з першим і останнім днем.
 function rentalDays(startDate, endDate) {
   const ms = new Date(endDate) - new Date(startDate);
   return Math.round(ms / 86400000) + 1;
 }
 
+// Знижку й суму рахує Context патерна Strategy (pricing.js).
 function discountPercent(days) {
-  const found = DISCOUNTS.find((item) => days >= item.minDays);
-  return found ? found.percent : 0;
+  return priceCalculator.choose(days).percent;
 }
 
 function calcPrice(pricePerDay, days) {
-  return Math.round((pricePerDay * days * (100 - discountPercent(days))) / 100);
+  return priceCalculator.calculate(pricePerDay, days).total;
 }
 
 function formatMoney(amount) {
@@ -405,9 +399,9 @@ async function saveComputer(event) {
 
   try {
     if (isEdit) {
-      await sendJson(`/computers/${editingId}`, "PATCH", data);
+      await repo.updateComputer(editingId, data);
     } else {
-      await sendJson("/computers", "POST", data);
+      await repo.createComputer(data);
     }
     resetForm();
     showMessage(isEdit ? "Зміни збережено." : "Комп'ютер додано.", false);
@@ -444,12 +438,16 @@ async function deleteComputer(computer) {
     showMessage("Не можна видалити комп'ютер, який заброньований або виданий.");
     return;
   }
+  if (allBookings.some((booking) => booking.computerId === computer.id)) {
+    showMessage("Не можна видалити комп'ютер, для якого є історія бронювань.");
+    return;
+  }
   if (!confirm(`Видалити «${computer.name}»?`)) {
     return;
   }
 
   try {
-    await sendJson(`/computers/${computer.id}`, "DELETE");
+    await repo.deleteComputer(computer.id);
     showMessage("Комп'ютер видалено.", false);
     loadData();
   } catch (error) {
@@ -565,20 +563,6 @@ function updateAvailabilityHint() {
   }
 }
 
-// Статус комп'ютера обчислюється за його бронюваннями.
-async function syncComputerStatus(computerId) {
-  const bookings = (await fetchJson("/bookings")).filter(
-    (booking) => booking.computerId === computerId
-  );
-  let status = "available";
-  if (bookings.some((booking) => booking.status === "rented")) {
-    status = "rented";
-  } else if (bookings.some((booking) => booking.status === "booked")) {
-    status = "booked";
-  }
-  await sendJson(`/computers/${computerId}`, "PATCH", { status: status });
-}
-
 async function saveBooking(event) {
   event.preventDefault();
 
@@ -595,8 +579,7 @@ async function saveBooking(event) {
   data.totalPrice = info.total;
 
   try {
-    await sendJson("/bookings", "POST", data);
-    await syncComputerStatus(data.computerId);
+    await repo.createBookingAndSync(data);
     document.getElementById("booking-form").reset();
     document.getElementById("booking-end").min = todayString();
     showBookingMessage("Бронювання створено. Сума: " + formatMoney(data.totalPrice) + ".", false);
@@ -618,15 +601,14 @@ async function changeBookingStatus(booking, newStatus) {
   }
 
   try {
-    await sendJson(`/bookings/${booking.id}`, "PATCH", { status: newStatus });
-    await syncComputerStatus(booking.computerId);
+    await repo.updateBookingStatus(booking, newStatus);
     showBookingMessage(
       newStatus === "rented" ? "Комп'ютер видано." : "Комп'ютер повернено.",
       false
     );
     loadData();
   } catch (error) {
-    showBookingMessage("Не вдалося змінити статус бронювання.");
+    showBookingMessage(error.message || "Не вдалося змінити статус бронювання.");
   }
 }
 
@@ -635,8 +617,7 @@ async function cancelBooking(booking) {
     return;
   }
   try {
-    await sendJson(`/bookings/${booking.id}`, "DELETE");
-    await syncComputerStatus(booking.computerId);
+    await repo.cancelBooking(booking);
     showBookingMessage("Бронювання скасовано.", false);
     loadData();
   } catch (error) {
@@ -759,7 +740,7 @@ function validateClient(data) {
   }
   const phoneError = phoneProblem(data.phone);
   if (phoneError) {
-    return "Номер невалідний: " + phoneError;
+    return data.phone === "" ? phoneError : "Номер невалідний: " + phoneError;
   }
   const duplicate = allClients.some(
     (c) => c.phone === data.phone && String(c.id) !== String(editingClientId)
@@ -787,9 +768,9 @@ async function saveClient(event) {
   const isEdit = editingClientId !== null;
   try {
     if (isEdit) {
-      await sendJson(`/clients/${editingClientId}`, "PATCH", data);
+      await repo.updateClient(editingClientId, data);
     } else {
-      await sendJson("/clients", "POST", data);
+      await repo.createClient(data);
     }
     resetClientForm();
     showMessage(isEdit ? "Зміни збережено." : "Клієнта додано.", false, "client-message");
@@ -830,7 +811,7 @@ async function deleteClient(client) {
   }
 
   try {
-    await sendJson(`/clients/${client.id}`, "DELETE");
+    await repo.deleteClient(client.id);
     showMessage("Клієнта видалено.", false, "client-message");
     loadData();
   } catch (error) {
@@ -960,7 +941,7 @@ async function loginClient(event) {
   if (nameField.hidden) {
     const phoneError = phoneProblem(phone);
     if (phoneError) {
-      catalogMessage("Номер невалідний: " + phoneError);
+      catalogMessage(phone === "" ? phoneError : "Номер невалідний: " + phoneError);
       return;
     }
     nameField.hidden = false;
@@ -976,8 +957,7 @@ async function loginClient(event) {
     return;
   }
   try {
-    const response = await sendJson("/clients", "POST", data);
-    const created = await response.json();
+    const created = await repo.createClient(data);
     currentClientId = created.id;
     rememberClient(created.id);
     nameField.hidden = true;
@@ -1151,8 +1131,7 @@ async function bookAsClient(computer) {
   data.totalPrice = info.total;
 
   try {
-    await sendJson("/bookings", "POST", data);
-    await syncComputerStatus(computer.id);
+    await repo.createBookingAndSync(data);
     catalogMessage(`Готово: «${computer.name}» заброньовано на ${formatDate(data.startDate)} — ${formatDate(data.endDate)}. Сума: ${formatMoney(data.totalPrice)}.`, false);
     await loadData();
   } catch (error) {
@@ -1195,8 +1174,7 @@ async function cancelMyBooking(booking) {
     return;
   }
   try {
-    await sendJson(`/bookings/${booking.id}`, "DELETE");
-    await syncComputerStatus(booking.computerId);
+    await repo.cancelBooking(booking);
     catalogMessage("Бронювання скасовано.", false);
     await loadData();
   } catch (error) {
@@ -1276,6 +1254,14 @@ if (hasCatalogPage) {
   document.getElementById("login-form").addEventListener("submit", loginClient);
   attachPhoneHint("login-phone", "login-phone-hint");
   document.getElementById("logout-button").addEventListener("click", logoutClient);
+}
+
+const refreshButton = document.getElementById("refresh-button");
+if (refreshButton) {
+  refreshButton.addEventListener("click", () => {
+    dataLoaded = false;
+    loadData();
+  });
 }
 
 loadData();

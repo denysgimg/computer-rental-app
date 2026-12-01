@@ -684,6 +684,17 @@
         transition: none !important;
       }
     }
+
+    .page-tools {
+      display: flex;
+      justify-content: flex-end;
+      margin-bottom: 10px;
+    }
+
+    .page-tools .btn {
+      padding: 6px 14px;
+      font-size: 14px;
+    }
   </style>
 </head>
 <body>
@@ -700,15 +711,16 @@
         </div>
       </div>
       <nav class="tabs" aria-label="Розділи">
-        <a href="index.html">Комп'ютери</a>
+        <a href="admin.html">Комп'ютери</a>
         <a href="clients.html">Клієнти</a>
         <a href="bookings.html" class="active" aria-current="page">Бронювання</a>
-        <a href="catalog.html">Для клієнтів</a>
+        <a href="client.html">Для клієнтів</a>
       </nav>
     </div>
   </header>
 
   <main class="page">
+    <div class="page-tools"><button type="button" id="refresh-button" class="btn btn-quiet">Оновити</button></div>
     <p id="booking-message" class="msg" role="status"></p>
 
     <div class="stats" role="group" aria-label="Фільтр за статусом">
@@ -787,6 +799,8 @@
     <span>Попадюк Денис, група ІС-23-01, 2026</span>
   </footer>
 
+  <script src="pricing.js"></script>
+  <script src="repository.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

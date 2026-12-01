@@ -38,9 +38,9 @@
 
 | Колекція | Поля |
 |---|---|
-| `computers` | id, name, type, cpu, ram, status |
+| `computers` | id, name, type, cpu, ram, status, pricePerDay |
 | `clients` | id, name, phone |
-| `bookings` | id, computerId, clientId, startDate, endDate, status |
+| `bookings` | id, computerId, clientId, startDate, endDate, status, days, totalPrice |
 
 Значення `status` комп'ютера: `available` (вільний), `booked` (заброньований), `rented` (виданий). Значення `status` бронювання: `booked`, `rented`, `returned`.
 
