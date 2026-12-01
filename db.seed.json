@@ -59,24 +59,24 @@
       "id": "1",
       "computerId": "2",
       "clientId": "1",
-      "startDate": "2026-10-21",
-      "endDate": "2026-10-23",
+      "startDate": "2026-12-10",
+      "endDate": "2026-12-12",
       "status": "booked"
     },
     {
       "id": "2",
       "computerId": "3",
       "clientId": "2",
-      "startDate": "2026-10-17",
-      "endDate": "2026-10-20",
+      "startDate": "2026-12-06",
+      "endDate": "2026-12-09",
       "status": "rented"
     },
     {
       "id": "3",
       "computerId": "1",
       "clientId": "3",
-      "startDate": "2026-10-10",
-      "endDate": "2026-10-12",
+      "startDate": "2026-11-26",
+      "endDate": "2026-11-28",
       "status": "returned"
     }
   ]
