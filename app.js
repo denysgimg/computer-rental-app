@@ -1,7 +1,7 @@
 // Локально працюємо з JSON Server на порту 5000.
 // Після публікації API (наприклад, на Render) впишіть його адресу в PRODUCTION_API_URL.
 const LOCAL_API_URL = "http://localhost:5000";
-const PRODUCTION_API_URL = "https://ВАША-АДРЕСА-API.onrender.com";
+const PRODUCTION_API_URL = "https://computer-rental-app.onrender.com";
 const isLocalHost = ["localhost", "127.0.0.1", ""].includes(window.location.hostname);
 const SERVER_URL = isLocalHost ? LOCAL_API_URL : PRODUCTION_API_URL;
 
