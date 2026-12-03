@@ -78,7 +78,7 @@ JSON Server віддає дані, Live Server показує сторінки: 
 
 Сторінки — статичні, тому їх можна опублікувати на Vercel (імпорт репозиторію з GitHub, Framework Preset — Other, команда збирання не потрібна). **Але JSON Server на Vercel не працює**: функції без постійного диска не можуть зберігати зміни в `db.json`. Тому API публікується окремо, наприклад на Render (Web Service, Build Command `npm install`, Start Command `npm run start:prod`). Диск безкоштовного плану Render тимчасовий: після перезапуску дані повертаються до стану з репозиторію, тож це лише демонстраційний режим.
 
-Після публікації API впишіть його адресу в `PRODUCTION_API_URL` у `app.js`. На `localhost` застосунок і далі працює з `http://localhost:5000`. Якщо API недоступне, опублікована сторінка покаже повідомлення про помилку, а не вдаватиме, що працює.
+Опубліковано: сторінки – https://computer-rental-app.vercel.app/admin.html (Vercel), API – https://computer-rental-app.onrender.com (Render, наприклад, `/computers`). Адреса API вказана в `PRODUCTION_API_URL` у `app.js`. На `localhost` застосунок і далі працює з `http://localhost:5000`. Якщо API недоступне, опублікована сторінка покаже повідомлення про помилку, а не вдаватиме, що працює.
 
 Основний варіант для захисту — локальна демонстрація (`npm start` + Live Server).
 
